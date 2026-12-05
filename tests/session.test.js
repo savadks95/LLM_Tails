@@ -54,6 +54,10 @@ try {
   assert.ok(!session.redact('{"err":"failed\\n' + aws + '"}').includes(aws), 'key after a literal \\n masked');
   assert.ok(!session.redact('jira ATATT3' + 'x'.repeat(186)).includes('xxxxxxxxxx'), 'Atlassian token masked');
   assert.strictEqual(session.redact('see\\nothing new'), 'see\\nothing new', 'a literal \\n alone is untouched');
+  // A Bearer value that starts with a token shape must be redacted whole, not left with a tail:
+  // the shape pass used to consume the prefix and strand the rest. ai-memory GHSA-m7mm-crc8-ffcq.
+  assert.ok(!session.redact('Authorization: Bearer AKIA' + 'B'.repeat(16) + 'SECRETTAILZZZZ').includes('SECRETTAILZZZZ'),
+    'Bearer value starting with a token shape is redacted whole (overlap)');
   // Long text keeps both ends: the instruction after a pasted log survives
   const clipped = session.clip('pasted log line '.repeat(30) + 'never use Redis');
   assert.ok(clipped.length === 200 && clipped.startsWith('pasted log') && clipped.endsWith('never use Redis'), clipped);

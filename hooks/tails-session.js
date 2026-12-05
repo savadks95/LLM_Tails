@@ -37,15 +37,22 @@ const TOKEN_SHAPES = [
 
 const SECRET_PATTERNS = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY( BLOCK)?-----|$)/g, '[REDACTED KEY]'],
-  // Not \b: "_" is a word character, so "id_AKIA..." had no boundary and the key was kept.
-  // tails: a key glued to letters ("idAKIA...") still passes, since dropping the anchor masks
-  // "task-runner-..."; anchor-free matching per distinctive prefix (AKIA, ghp_) if that shows up.
-  // JSON-escaped output ("failed\nAKIA...") glues the key to the "n" of a literal \n, \r or \t:
-  // that escape counts as a boundary too. Idea from claude-mem (Apache-2.0), #6046.
-  [new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9]))(?:${TOKEN_SHAPES.join('|')})`, 'g'), '[REDACTED]'],
+  // Broad "context" rules run before the narrow token shapes below. A fixed-length shape
+  // (AWS AKIA+16, SendGrid, GitHub) can match the START of a longer Bearer or named credential;
+  // redacting that prefix first strands the rest ("Bearer AKIA...TAIL" -> "Bearer [REDACTED]TAIL").
+  // Running Bearer / url-cred / key-name first redacts the whole value, so the shape pass only
+  // mops up bare tokens. Overlap-redaction bug; idea from ai-memory (MIT), GHSA-m7mm-crc8-ffcq.
   [/\b(Bearer)\s+[A-Za-z0-9._~+/-]{8,}=*/gi, '$1 [REDACTED]'],
   [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, '$1[REDACTED]@'],
   [/((?:api[_-]?key|secret|token|password|passwd|pwd)[\w-]*["']?\s*[:=]\s*)(["']?)[^\s"',;]+\2/gi, '$1[REDACTED]'],
+  // Not \b: "_" is a word character, so "id_AKIA..." had no boundary and the key was kept.
+  // tails: a key glued to letters ("idAKIA...") still passes, since dropping the anchor masks
+  // "task-runner-..."; anchor-free matching per distinctive prefix (AKIA, ghp_) if that shows up.
+  // tails: a shape glued to more secret via a non-token char ("AKIA....tail") still strands the
+  // tail; only a Bearer/url/named context above anchors that, which is the common real case.
+  // JSON-escaped output ("failed\nAKIA...") glues the key to the "n" of a literal \n, \r or \t:
+  // that escape counts as a boundary too. Idea from claude-mem (Apache-2.0), #6046.
+  [new RegExp(`(?:(?<=\\\\[nrt])|(?<![A-Za-z0-9]))(?:${TOKEN_SHAPES.join('|')})`, 'g'), '[REDACTED]'],
 ];
 
 // A prompt that corrects or constrains the agent is worth remembering verbatim.
