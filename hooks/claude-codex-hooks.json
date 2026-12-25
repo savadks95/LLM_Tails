@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(String.fromCharCode(92), '/'), 'hooks/tails-activate.js'))\"",
+            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(path.win32.sep,path.posix.sep),/hooks/.source,/tails-activate.js/.source))/*'*/\"",
             "timeout": 15,
             "statusMessage": "Loading LLM_Tails mode..."
           }
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(String.fromCharCode(92), '/'), 'hooks/tails-subagent.js'))\"",
+            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(path.win32.sep,path.posix.sep),/hooks/.source,/tails-subagent.js/.source))/*'*/\"",
             "timeout": 15,
             "statusMessage": "Loading LLM_Tails mode..."
           }
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(String.fromCharCode(92), '/'), 'hooks/tails-mode-tracker.js'))\"",
+            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(path.win32.sep,path.posix.sep),/hooks/.source,/tails-mode-tracker.js/.source))/*'*/\"",
             "timeout": 15,
             "statusMessage": "Tracking LLM_Tails mode..."
           }
@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(String.fromCharCode(92), '/'), 'hooks/tails-post-tool.js'))\"",
+            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.replaceAll(path.win32.sep,path.posix.sep),/hooks/.source,/tails-post-tool.js/.source))/*'*/\"",
             "timeout": 15
           }
         ]

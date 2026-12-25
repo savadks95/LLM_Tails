@@ -33,7 +33,21 @@ const TOKEN_SHAPES = [
   'dop_v1_[a-f0-9]{64}', 'HRKU-AA[0-9A-Za-z_-]{58}', 'shpat_[a-fA-F0-9]{32}', // DigitalOcean, Heroku, Shopify
   'ATATT3[A-Za-z0-9_=-]{186}', // Atlassian (Jira, Confluence, Bitbucket); idea from claude-mem (Apache-2.0) #6046
   'ey[A-Za-z0-9]{17,}\\.ey[A-Za-z0-9/\\\\_-]{17,}\\.(?:[A-Za-z0-9/\\\\_-]{10,}={0,2})?', // JWT
+  'xapp-\\d-[A-Za-z0-9]+-\\d+-[A-Za-z0-9]+', 'pscale_(?:tkn|oauth|pw)_[\\w=.-]{32,}', // Slack app, PlanetScale
+  'PMAK-[A-Fa-f0-9]{24}-[A-Fa-f0-9]{34}', 'rubygems_[a-f0-9]{48}', 'xkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16}', // Postman, RubyGems, Brevo
+  'EAAA[\\w-]{60}', 'sq0(?:atp|cs[bp])-[\\w-]{22,43}', 'lin_api_[A-Za-z0-9]{40}', 'NRAK-[A-Za-z0-9]{27}', // Square, Linear, New Relic
+  'hv[sb]\\.[\\w-]{90,300}', 'pat[A-Za-z0-9]{14}\\.[a-f0-9]{64}', '(?:bot)?[0-9]{6,16}:A[\\w-]{34}', // Vault, Airtable, Telegram
+  'ABSK[A-Za-z0-9+/]{109,269}={0,2}', 'bedrock-api-key-[A-Za-z0-9+/=_-]{20,}', // Amazon Bedrock
+  // Not in gitleaks; which providers to cover is an idea from claude-mem (Apache-2.0), patterns written here.
+  'GOCSPX-[\\w-]{20,}', 'ya29\\.[\\w.-]{20,}', 'figd_[\\w-]{30,}', 'dckr_[po]at_[\\w-]{20,}', // Google OAuth, Figma, Docker
+  'tskey-[a-z]+-[A-Za-z0-9-]{16,}', 'nf[cop]_[A-Za-z0-9]{30,}', 'vc[ipark]_[A-Za-z0-9]{24,}', 'r8_[A-Za-z0-9]{30,}', // Tailscale, Netlify, Vercel, Replicate
+  'gsk_[A-Za-z0-9]{40,}', 'xai-[A-Za-z0-9_]{60,}', 'whsec_[A-Za-z0-9+/=]{24,}', 'sbp_[a-f0-9]{40}', 'sb_secret_[\\w-]{20,}', // Groq, xAI, Stripe webhook, Supabase
 ];
+
+// A named credential's value: quoted (plain or JSON-escaped quotes) up to its closing quote, spaces
+// included, or one bare word. An unclosed quote runs to the end of the line.
+const VALUE = String.raw`(?:\\"(?:(?!\\")[^\r\n])+(?:\\")?|"(?:[^"\\\r\n]|\\.)+"?|'(?:[^'\\\r\n]|\\.)+'?|[^\s"',;]+)`;
+const CURL = String.raw`\bcurl\b[^\r\n]{0,500}?\s`;
 
 const SECRET_PATTERNS = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY( BLOCK)?-----|$)/g, '[REDACTED KEY]'],
@@ -43,8 +57,19 @@ const SECRET_PATTERNS = [
   // Running Bearer / url-cred / key-name first redacts the whole value, so the shape pass only
   // mops up bare tokens. Overlap-redaction bug; idea from ai-memory (MIT), GHSA-m7mm-crc8-ffcq.
   [/\b(Bearer)\s+[A-Za-z0-9._~+/-]{8,}=*/gi, '$1 [REDACTED]'],
-  [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, '$1[REDACTED]@'],
-  [/((?:api[_-]?key|secret|token|password|passwd|pwd)[\w-]*["']?\s*[:=]\s*)(["']?)[^\s"',;]+\2/gi, '$1[REDACTED]'],
+  [/\b(Authorization\\?["']?\s*[:=]\s*\\?["']?Basic)\s+[A-Za-z0-9+/_-]{6,}=*/gi, '$1 [REDACTED]'],
+  // The last "@" before the host ends the password, so "p@ss" goes whole. Idea from claude-mem #7856.
+  // tails: a raw "/" in the password is kept (invalid URL; allowing it would eat "localhost:3000/@me").
+  [/(\/\/[^/\s:@]*:)[^@\s/]+(?:@[^@\s/"'<>]*)*@/g, '$1[REDACTED]@'],
+  // Only name=value counts as a cookie, so "cookie: use the new one" and `curl -b jar.txt` stay.
+  [/\b((?:set-)?cookie\\?["']?\s*:\s*\\?["']?)[^\s=;"']+=[^\r\n"']+/gi, '$1[REDACTED]'],
+  [new RegExp(`(${CURL}(?:-b|--cookie)[\\s=]+)(?:"[^"=\\r\\n]+=[^"\\r\\n]*"|'[^'=\\r\\n]+=[^'\\r\\n]*'|[^\\s"'=]+=[^\\s"']+)`, 'gi'), '$1[REDACTED]'],
+  [new RegExp(`(${CURL}(?:-u|--user)[\\s=]*["']?[^\\s:"']+:)[^\\s"']+`, 'gi'), '$1[REDACTED]'],
+  [new RegExp(String.raw`((?:api[_-]?key|(?:account|sharedaccess|private)[_-]?key|secret|token|password|passwd|pwd)[\w-]*\\?["']?\s*(?:=>|[:=])\s*)` + VALUE, 'gi'), '$1[REDACTED]'],
+  [/\b(aws_secret_access_key\s+)[A-Za-z0-9/+]{40}/gi, '$1[REDACTED]'],
+  // tails: a value after a flag needs 6+ chars and a digit, or "--token not env" in a user's
+  // correction would lose a word; a digit-free password given as a bare flag value still passes.
+  [/((?<![\w-])--[\w-]{0,40}?(?:api-?key|secret|token|password|passwd)[\w-]*\s+["']?)(?!-)(?=[^\s"']*\d)[^\s"']{6,}/gi, '$1[REDACTED]'],
   // Not \b: "_" is a word character, so "id_AKIA..." had no boundary and the key was kept.
   // tails: a key glued to letters ("idAKIA...") still passes, since dropping the anchor masks
   // "task-runner-..."; anchor-free matching per distinctive prefix (AKIA, ghp_) if that shows up.
@@ -60,7 +85,8 @@ const DECISION = /^\s*(no|nope|don'?t|do not|never|stop|wrong|not that|instead|r
 
 // Terminal colour codes and control bytes become spaces first: in "\x1b[0msk-..." the key is glued
 // to the "m" and no pattern sees where it starts. Idea from ai-memory (MIT), GHSA-6pmr-q79m.
-const CONTROL = /\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+// Tool output quoted as JSON or source carries the escape as text ("\u001b[0m"): same treatment.
+const CONTROL = /(?:\x1b|\\(?:u001b|x1b|033|e))\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/gi;
 
 function redact(text) {
   let out = String(text || '').replace(CONTROL, ' ');

@@ -4,6 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 // Isolated state: never touch the real ~/.claude while testing
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tails-runtime-test-'));
@@ -63,5 +64,28 @@ assert.strictEqual(isCodexMemoryAgent({ cwd: 'C:\\Users\\me\\.codex\\memories' }
 assert.strictEqual(isCodexMemoryAgent({ cwd: '/home/me/.Codex/memories/' }), true);
 assert.strictEqual(isCodexMemoryAgent({ cwd: '/repo', prompt: '## Memory Writing Agent\nmerge notes' }), true);
 assert.strictEqual(isCodexMemoryAgent({ cwd: '/repo/memories', prompt: 'fix the memories page' }), false);
+
+// 7. Hook launchers start the hook in every shell a host may use. Windows PowerShell 5.1 can strip the
+// double quotes around `node -e "..."` (Ponytail #1452), so the code inside must run without them too.
+const ROOT = path.join(__dirname, '..');
+const manifests = ['claude-hooks.json', 'claude-codex-hooks.json', 'copilot-hooks.json'].map((f) => require('../hooks/' + f).hooks);
+const launchers = manifests.flatMap((h) => Object.values(h).flat().flatMap((g) => g.hooks || [g])).map((h) => h.powershell || h.command);
+for (const command of launchers) {
+  const m = command.match(/\/hooks\/\.source,\/([\w.-]+)\/\.source/);
+  assert.ok(m && fs.existsSync(path.join(ROOT, 'hooks', m[1])), `launcher names a real hook: ${command}`);
+}
+const env = { ...process.env, CLAUDE_PLUGIN_ROOT: ROOT, PLUGIN_ROOT: ROOT };
+for (const k of ['PLUGIN_DATA', 'COPILOT_PLUGIN_DATA', 'QODER_SESSION_ID', 'CODEBUDDY_PLUGIN_ROOT', 'CURSOR_VERSION',
+  'LLM_TAILS_DEFAULT_MODE', 'TAILS_DEFAULT_MODE']) delete env[k];
+const opts = { env, cwd: tmp, encoding: 'utf8', input: '{"source":"startup"}' };
+const starts = (name, r) => assert.ok(/LLM_TAILS MODE ACTIVE/.test(r.stdout), `${name}: ${r.stderr}`);
+const command = manifests[1].SessionStart[0].hooks[0].command;
+starts('system shell', spawnSync(command, { ...opts, shell: true }));
+if (process.platform === 'win32') {
+  const ps = (text, extra) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', text], { ...opts, ...extra });
+  starts('PowerShell', ps(command));
+  starts('PowerShell, quotes stripped', ps(command, { windowsVerbatimArguments: true }));
+  starts('PowerShell, Copilot entry', ps(manifests[2].sessionStart[0].powershell));
+}
 
 console.log('✓ tests/runtime.test.js passed');

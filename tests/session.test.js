@@ -58,6 +58,36 @@ try {
   // the shape pass used to consume the prefix and strand the rest. ai-memory GHSA-m7mm-crc8-ffcq.
   assert.ok(!session.redact('Authorization: Bearer AKIA' + 'B'.repeat(16) + 'SECRETTAILZZZZ').includes('SECRETTAILZZZZ'),
     'Bearer value starting with a token shape is redacted whole (overlap)');
+  // Named credentials whose value the old rules cut short or never saw
+  for (const text of [
+    'postgres://bob:pa@S3CRETV4L@db.host/x', 'redis://:S3CRETV4L@cache:6379', 'Cookie: a=1; sid=S3CRETV4L',
+    'curl -b "sid=S3CRETV4L" https://x', 'curl -s -u bob:S3CRETV4L https://x', 'Authorization: Basic S3CRETV4L==',
+    'password: "two words S3CRETV4L"', "secret => 'two words S3CRETV4L'", '{\\"token\\": \\"a b S3CRETV4L\\"}',
+    'password="cut off S3CRETV4L', 'PRIVATE_KEY=S3CRETV4L', 'AccountKey=S3CRETV4L==', 'mysql --password S3CRETV4L',
+    'aws configure set aws_secret_access_key ' + 'x'.repeat(31) + 'S3CRETV4L',
+  ]) assert.ok(!session.redact(text).includes('S3CRETV4L'), `masked: ${text}`);
+  // Provider shapes added 2026-12-25. Joined at run time so no secret scanner flags this file.
+  const X = (n) => 'aB3dE5gH7j'.repeat(20).slice(0, n);
+  const H = (n) => 'a1b2c3d4'.repeat(20).slice(0, n);
+  for (const token of [
+    ['xapp', `1-A0B1-123-${H(64)}`], ['PMAK', `${H(24)}-${H(34)}`], ['xkeysib', `${H(64)}-${X(16)}`], ['sq0atp', X(22)],
+    ['NRAK', X(27)], ['GOCSPX', X(28)], ['tskey', `auth-${X(12)}-${X(32)}`], ['xai', X(80)],
+  ].map((p) => p.join('-')).concat([
+    ['pscale', `tkn_${X(43)}`], ['rubygems', H(48)], ['lin', `api_${X(40)}`], ['figd', X(40)], ['dckr', `pat_${X(27)}`],
+    ['nfp', X(36)], ['vcp', X(56)], ['r8', X(37)], ['gsk', X(52)], ['whsec', X(32)], ['sbp', H(40)], ['sb', `secret_${X(30)}`],
+  ].map((p) => p.join('_')), [`hvs.${X(95)}`, `pat${X(14)}.${H(64)}`, `ya29.${X(60)}`, `EAAA${X(60)}`, `ABSK${X(120)}`,
+    `123456789:A${X(34)}`, `bot123456789:A${X(34)}`])) {
+    assert.ok(!session.redact(`use ${token} now`).includes(token.slice(-12)), `shape masked: ${token.slice(0, 8)}`);
+  }
+  assert.ok(!session.redact('\\u001b[0m' + aws).includes(aws), 'key after a JSON-escaped colour code masked');
+  // Ordinary text stays as typed: over-masking would lose the user's own instructions
+  for (const text of [
+    'use --token not env', 'cookie: use the new one', 'curl -b jar.txt https://x', 'open http://localhost:3000/users/@me',
+    'see https://example.com/a@b', 'never store a password in the repo', 'ran at 12:30:45', 'path C:\\repo\\src',
+  ]) assert.strictEqual(session.redact(text), text);
+  const started = Date.now();
+  for (const s of ['-', 'curl ', '--a', 'cookie:', '"', '//a:b@']) session.redact(s.repeat(20000));
+  assert.ok(Date.now() - started < 5000, 'long repetitive output is masked in reasonable time');
   // Long text keeps both ends: the instruction after a pasted log survives
   const clipped = session.clip('pasted log line '.repeat(30) + 'never use Redis');
   assert.ok(clipped.length === 200 && clipped.startsWith('pasted log') && clipped.endsWith('never use Redis'), clipped);
