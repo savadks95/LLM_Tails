@@ -31,7 +31,7 @@ A reviewer who watched the change being written shares its blind spots. On `fres
 
 ## 2. Look for (The Four Pillars)
 
-1. **Bugs & Root Causes (Pillars 1 & 2):** wrong result, crash, missed edge cases (empty, zero, bounds, timezones), a caller broken by the change, or a patch applied to a symptom instead of the shared root cause.
+1. **Bugs & Root Causes (Pillars 1 & 2):** wrong result, crash, missed edge cases (empty, zero, bounds, timezones), a caller broken by the change, or a patch applied to a symptom instead of the shared root cause. At every limit, try the values just below and just above it, and judge each result by the rule the code itself follows, not only the task's examples.
 2. **Risks & Security (Pillars 1 & 3):** injection, weak randomness, data loss (swallowed errors, out-of-order writes, missing transactions), unverified input at trust boundaries.
 3. **Hallucination Risks (Pillar 3):**
    - `unverified:` API, method, flag, or dependency that may not exist in the installed version.
